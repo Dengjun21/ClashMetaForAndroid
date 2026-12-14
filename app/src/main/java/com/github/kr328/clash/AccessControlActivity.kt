@@ -1,15 +1,10 @@
 package com.github.kr328.clash
 
-import android.Manifest.permission.INTERNET
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.AccessControlDesign
 import com.github.kr328.clash.design.model.AppInfo
-import com.github.kr328.clash.design.util.toAppInfo
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
@@ -55,7 +50,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
                 design.requests.onReceive {
                     when (it) {
                         AccessControlDesign.Request.ReloadApps -> {
-                            design.patchApps(loadApps(selected))
+                            design.patchApps(loadApps())
                         }
 
                         AccessControlDesign.Request.SelectAll -> {
@@ -117,40 +112,5 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
         }
     }
 
-    private suspend fun loadApps(selected: Set<String>): List<AppInfo> =
-        withContext(Dispatchers.IO) {
-            val reverse = uiStore.accessControlReverse
-            val sort = uiStore.accessControlSort
-            val systemApp = uiStore.accessControlSystemApp
-
-            val base = compareByDescending<AppInfo> { it.packageName in selected }
-            val comparator = if (reverse) base.thenDescending(sort) else base.then(sort)
-
-            val pm = packageManager
-            val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-
-            packages.asSequence()
-                .filter {
-                    it.packageName != packageName
-                }
-                .filter {
-                    it.applicationInfo != null
-                }
-                .filter {
-                    it.requestedPermissions?.contains(INTERNET) == true || it.applicationInfo!!.uid < android.os.Process.FIRST_APPLICATION_UID
-                }
-                .filter {
-                    systemApp || !it.isSystemApp
-                }
-                .map {
-                    it.toAppInfo(pm)
-                }
-                .sortedWith(comparator)
-                .toList()
-        }
-
-    private val PackageInfo.isSystemApp: Boolean
-        get() {
-            return applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) != 0
-        }
+    private suspend fun loadApps(): List<AppInfo> = emptyList()
 }

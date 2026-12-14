@@ -39,7 +39,6 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
         else
             install(StaticNotificationModule(self))
 
-        install(AppListCacheModule(self))
         install(TimeZoneModule(self))
         install(SuspendModule(self))
 
@@ -158,12 +157,20 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
                 AccessControlMode.AcceptAll -> Unit
                 AccessControlMode.AcceptSelected -> {
                     (store.accessControlPackages + packageName).forEach {
-                        runCatching { addAllowedApplication(it) }
+                        try {
+                            addAllowedApplication(it)
+                        } catch (e: Exception) {
+                            Log.w("Failed to allow VPN package $it: ${e.message}")
+                        }
                     }
                 }
                 AccessControlMode.DenySelected -> {
                     (store.accessControlPackages - packageName).forEach {
-                        runCatching { addDisallowedApplication(it) }
+                        try {
+                            addDisallowedApplication(it)
+                        } catch (e: Exception) {
+                            Log.w("Failed to deny VPN package $it: ${e.message}")
+                        }
                     }
                 }
             }

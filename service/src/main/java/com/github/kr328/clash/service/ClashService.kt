@@ -33,7 +33,6 @@ class ClashService : BaseService() {
         else
             install(StaticNotificationModule(self))
 
-        install(AppListCacheModule(self))
         install(TimeZoneModule(self))
         install(SuspendModule(self))
 

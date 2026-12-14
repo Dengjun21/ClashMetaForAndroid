@@ -148,6 +148,10 @@
     <string name="access_control_mode">Access Control Mode</string>
     <string name="access_control_packages">Access Control Packages</string>
     <string name="access_control_packages_summary">Configure access permission for apps</string>
+    <string name="manual_access_control_packages">VPN whitelist package names</string>
+    <string name="manual_access_control_packages_summary">One package name per line. The installed app list is not read.</string>
+    <string name="append_from_clipboard">Append clipboard</string>
+    <string name="invalid_package_names">Invalid package names: %1$s</string>
 
     <string name="options_unavailable">Options Unavailable until Clash Stopped</string>
 

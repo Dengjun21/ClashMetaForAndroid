@@ -1,8 +1,15 @@
 package com.github.kr328.clash.design
 
+import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Build
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.design.databinding.DesignSettingsCommonBinding
 import com.github.kr328.clash.design.preference.*
 import com.github.kr328.clash.design.store.UiStore
@@ -13,7 +20,10 @@ import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
 import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 class NetworkSettingsDesign(
     context: Context,
@@ -22,7 +32,7 @@ class NetworkSettingsDesign(
     running: Boolean,
 ) : Design<NetworkSettingsDesign.Request>(context) {
     enum class Request {
-        StartAccessControlList
+        EditAccessControlPackages
     }
 
     private val binding = DesignSettingsCommonBinding
@@ -30,6 +40,90 @@ class NetworkSettingsDesign(
 
     override val root: View
         get() = binding.root
+
+    suspend fun requestAccessControlPackages(initial: Set<String>): Set<String>? =
+        suspendCancellableCoroutine { continuation ->
+            val editText = EditText(context).apply {
+                minLines = 8
+                maxLines = 14
+                gravity = Gravity.TOP or Gravity.START
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                typeface = Typeface.MONOSPACE
+                textSize = 12f
+                isVerticalScrollBarEnabled = true
+                setText(initial.sorted().joinToString("\n"))
+                setSelection(text.length)
+            }
+
+            val container = FrameLayout(context).apply {
+                val padding = (context.resources.displayMetrics.density * 20).toInt()
+                setPadding(padding, padding / 2, padding, 0)
+                addView(
+                    editText,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+
+            val dialog = MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.manual_access_control_packages)
+                .setMessage(R.string.manual_access_control_packages_summary)
+                .setView(container)
+                .setNegativeButton(R.string.cancel) { _, _ -> }
+                .setNeutralButton(R.string.append_from_clipboard) { _, _ -> }
+                .setPositiveButton(R.string.save, null)
+                .create()
+
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    val clipboard =
+                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = clipboard.primaryClip
+
+                    if (clip != null && clip.itemCount > 0) {
+                        val appended = clip.getItemAt(0).coerceToText(context).toString().trim()
+
+                        if (appended.isNotEmpty()) {
+                            val current = editText.text?.toString()?.trimEnd().orEmpty()
+                            editText.setText(if (current.isEmpty()) appended else "$current\n$appended")
+                            editText.setSelection(editText.text.length)
+                        }
+                    }
+                }
+
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val packages = editText.text?.toString().orEmpty()
+                        .lineSequence()
+                        .map(String::trim)
+                        .filter(String::isNotEmpty)
+                        .toList()
+                    val invalid = packages.filterNot(PACKAGE_NAME::matches)
+
+                    if (invalid.isNotEmpty()) {
+                        editText.error = context.getString(
+                            R.string.invalid_package_names,
+                            invalid.distinct().joinToString(", ")
+                        )
+                    } else {
+                        continuation.resume(packages.toSet())
+                        dialog.dismiss()
+                    }
+                }
+            }
+
+            dialog.setOnDismissListener {
+                if (!continuation.isCompleted)
+                    continuation.resume(null)
+            }
+
+            continuation.invokeOnCancellation {
+                dialog.dismiss()
+            }
+
+            dialog.show()
+        }
 
     init {
         binding.surface = surface
@@ -124,11 +218,11 @@ class NetworkSettingsDesign(
             )
 
             clickable(
-                title = R.string.access_control_packages,
-                summary = R.string.access_control_packages_summary,
+                title = R.string.manual_access_control_packages,
+                summary = R.string.manual_access_control_packages_summary,
             ) {
                 clicked {
-                    requests.trySend(Request.StartAccessControlList)
+                    requests.trySend(Request.EditAccessControlPackages)
                 }
             }
 
@@ -150,5 +244,9 @@ class NetworkSettingsDesign(
                 showToast(R.string.options_unavailable, ToastDuration.Indefinite)
             }
         }
+    }
+
+    companion object {
+        private val PACKAGE_NAME = Regex("""[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+""")
     }
 }
